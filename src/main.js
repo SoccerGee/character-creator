@@ -1,1 +1,150 @@
-document.getElementById('app').textContent = 'Character Creator — loading…'
+import { STEPS, createWizardState, buildCertificateFromState } from './wizard.js'
+import { createScene } from './mini/scene.js'
+import { composeToken } from './mini/token.js'
+import { RACES, CLASSES, STANDARD_ARRAY } from './data/srd.js'
+
+const app = document.getElementById('app')
+app.innerHTML = `
+  <div id="stepper"></div>
+  <div id="layout">
+    <div id="panel"></div>
+    <div id="stage"><div id="viewport"></div><div id="miniLabel"></div></div>
+  </div>
+`
+const state = createWizardState()
+const scene = createScene(document.getElementById('viewport'))
+
+// A sensible default appearance so the mini renders from step 1.
+state.appearance = {
+  build: 'average', pose: 'idle', seed: 1,
+  class_accent: '#7a7a7a',
+  palette: { skin: '#c9a06a', hair: '#3a2a1a', cloth: '#3a3a4a', accent: '#caa14a' },
+  weapon_prop: 'none',
+}
+scene.setMini(state.appearance)
+
+function refreshMini() {
+  if (state.className) {
+    state.appearance.class_accent = CLASSES[state.className].accent
+    if (state.appearance.weapon_prop === 'none') {
+      state.appearance.weapon_prop = CLASSES[state.className].defaultWeapon
+    }
+  }
+  scene.setMini(state.appearance)
+}
+
+function renderStepper() {
+  document.getElementById('stepper').innerHTML = STEPS
+    .map((s, i) => `<span class="${i === state.index() ? 'on' : ''}">${s}</span>`)
+    .join(' ▸ ')
+}
+
+function panel() { return document.getElementById('panel') }
+
+function renderStep() {
+  renderStepper()
+  const step = state.current()
+  const p = panel()
+  if (step === 'race') {
+    p.innerHTML = `<h2>Race</h2>` + Object.keys(RACES).map(r =>
+      `<button data-race="${r}" class="${state.race === r ? 'on' : ''}">${r}</button>`).join('')
+    p.querySelectorAll('[data-race]').forEach(b => b.onclick = () => {
+      state.race = b.dataset.race; renderStep()
+    })
+  } else if (step === 'class') {
+    p.innerHTML = `<h2>Class</h2>` + Object.keys(CLASSES).map(c =>
+      `<button data-class="${c}" class="${state.className === c ? 'on' : ''}">${c}</button>`).join('')
+    p.querySelectorAll('[data-class]').forEach(b => b.onclick = () => {
+      state.className = b.dataset.class; refreshMini(); renderStep()
+    })
+  } else if (step === 'abilities') {
+    if (!state.baseAbilities) {
+      const [a, b, c, d, e, f] = STANDARD_ARRAY
+      state.baseAbilities = { str: a, dex: b, con: c, int: d, wis: e, cha: f }
+      state.abilityMethod = 'standard_array'
+    }
+    p.innerHTML = `<h2>Abilities (standard array)</h2>` +
+      Object.entries(state.baseAbilities).map(([k, v]) => `<label>${k.toUpperCase()} ${v}</label>`).join('') +
+      `<p class="hint">Standard array assigned STR→CHA. (Point-buy / roll: later slice.)</p>`
+  } else if (step === 'identity') {
+    const sp = state.seedPack ?? {}
+    p.innerHTML = `<h2>Identity</h2>
+      <input id="f-name" placeholder="Name" value="${sp.name ?? ''}">
+      <input id="f-gender" placeholder="Gender" value="${sp.gender ?? ''}">
+      <input id="f-concept" placeholder="Concept (one line)" value="${sp.concept ?? ''}">
+      <textarea id="f-backstory" placeholder="Backstory">${sp.backstory ?? ''}</textarea>
+      <textarea id="f-ideals" placeholder="Ideals">${sp.ideals ?? ''}</textarea>
+      <textarea id="f-bonds" placeholder="Bonds">${sp.bonds ?? ''}</textarea>
+      <textarea id="f-flaws" placeholder="Flaws">${sp.flaws ?? ''}</textarea>
+      <input id="f-vstyle" placeholder="Voice style" value="${sp.voice?.style ?? ''}">
+      <input id="f-vsample" placeholder="Voice sample line" value="${sp.voice?.sample ?? ''}">`
+    const read = () => {
+      state.seedPack = {
+        name: p.querySelector('#f-name').value.trim(),
+        gender: p.querySelector('#f-gender').value,
+        concept: p.querySelector('#f-concept').value,
+        backstory: p.querySelector('#f-backstory').value,
+        ideals: p.querySelector('#f-ideals').value,
+        bonds: p.querySelector('#f-bonds').value,
+        flaws: p.querySelector('#f-flaws').value,
+        voice: { style: p.querySelector('#f-vstyle').value, sample: p.querySelector('#f-vsample').value },
+      }
+    }
+    p.querySelectorAll('input,textarea').forEach(el => el.oninput = read)
+  } else if (step === 'look') {
+    const ap = state.appearance
+    p.innerHTML = `<h2>Look</h2>
+      <label>Build
+        <select id="f-build">${['slim', 'average', 'broad'].map(b =>
+          `<option ${ap.build === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
+      <label>Weapon
+        <select id="f-weapon">${['sword', 'axe', 'mace', 'staff', 'bow', 'dagger', 'none'].map(w =>
+          `<option ${ap.weapon_prop === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label>
+      <label>Skin <input type="color" id="f-skin" value="${ap.palette.skin}"></label>
+      <label>Hair <input type="color" id="f-hair" value="${ap.palette.hair}"></label>
+      <label>Cloth <input type="color" id="f-cloth" value="${ap.palette.cloth}"></label>
+      <label>Accent <input type="color" id="f-accent" value="${ap.palette.accent}"></label>
+      <label>Pose
+        <select id="f-pose">${['idle', 'heroic'].map(o =>
+          `<option ${ap.pose === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`
+    const bind = (id, fn) => p.querySelector(id).oninput = e => { fn(e.target.value); scene.setMini(state.appearance) }
+    bind('#f-build', v => ap.build = v)
+    bind('#f-weapon', v => ap.weapon_prop = v)
+    bind('#f-skin', v => ap.palette.skin = v)
+    bind('#f-hair', v => ap.palette.hair = v)
+    bind('#f-cloth', v => ap.palette.cloth = v)
+    bind('#f-accent', v => ap.palette.accent = v)
+    bind('#f-pose', v => ap.pose = v)
+  } else if (step === 'reveal') {
+    let cert
+    try { cert = buildCertificateFromState(state) }
+    catch (e) { p.innerHTML = `<h2>Not ready</h2><p class="hint">${e.message}</p>`; renderNav(); return }
+    const token = composeToken(scene.renderer.domElement, 256)
+    p.innerHTML = `<h2>${cert.sheet.name} — ${cert.sheet.race} ${cert.sheet.class}</h2>
+      <img id="token" src="${token}" width="160" height="160" alt="token">
+      <p class="hint">HP ${cert.sheet.max_hp} · AC ${cert.sheet.ac}</p>
+      <button id="dl-json">Download birth certificate</button>
+      <button id="dl-png">Download token</button>`
+    p.querySelector('#dl-json').onclick = () =>
+      download(`${cert.sheet.name}.json`, 'data:application/json,' + encodeURIComponent(JSON.stringify(cert, null, 2)))
+    p.querySelector('#dl-png').onclick = () => download(`${cert.sheet.name}-token.png`, token)
+  }
+  renderNav()
+}
+
+function renderNav() {
+  let nav = document.getElementById('nav')
+  if (!nav) { nav = document.createElement('div'); nav.id = 'nav'; panel().after(nav) }
+  nav.innerHTML = `<button id="back">Back</button><button id="next">Next</button>`
+  nav.querySelector('#back').onclick = () => { state.back(); renderStep() }
+  nav.querySelector('#next').onclick = () => { state.next(); renderStep() }
+}
+
+function download(filename, dataUrl) {
+  const a = document.createElement('a')
+  a.href = dataUrl
+  a.download = filename
+  a.click()
+}
+
+renderStep()
