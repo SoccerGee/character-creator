@@ -34,11 +34,15 @@ function shade(hex, t) {
 // figure via a rig (position + rotation) so the same blade can sit in a hand,
 // on a hip, or slung across the back. `a` is the class accent colour.
 // ---------------------------------------------------------------------------
-function sword(a, { len = 1.1, guard = 0.32, grip = 0.24 } = {}) {
+function sword(a, { len = 1.1, guard = 0.32, grip = 0.24, roll = 0 } = {}) {
+  // roll twists the sword about its own blade axis so the crossguard/pommel
+  // present forward-and-back instead of edge-on. All parts sit on the Y axis,
+  // so a Y-rotation is a pure in-place twist.
+  const r = roll ? [0, roll, 0] : undefined
   return [
-    { geom: 'box', color: STEEL, pos: [0, len / 2 + 0.06, 0], scale: [0.09, len, 0.028], metal: true },
-    { geom: 'cone', color: STEEL, pos: [0, len + 0.14, 0], scale: [0.09, 0.2, 0.028], metal: true },
-    { geom: 'box', color: a, pos: [0, 0.02, 0], scale: [guard, 0.07, 0.1], metal: true },
+    { geom: 'box', color: STEEL, pos: [0, len / 2 + 0.06, 0], scale: [0.09, len, 0.028], rot: r, metal: true },
+    { geom: 'cone', color: STEEL, pos: [0, len + 0.14, 0], scale: [0.09, 0.2, 0.028], rot: r, metal: true },
+    { geom: 'box', color: a, pos: [0, 0.02, 0], scale: [guard, 0.07, 0.1], rot: r, metal: true },
     { geom: 'cylinder', color: LEATHER, pos: [0, -grip / 2, 0], scale: [0.05, grip, 0.05] },
     { geom: 'sphere', color: a, pos: [0, -grip - 0.04, 0], scale: [0.07, 0.07, 0.07], metal: true },
   ]
@@ -123,12 +127,26 @@ function lute(a) {
 }
 
 function bow() {
-  return [
-    { geom: 'cylinder', color: LEATHER, pos: [0, 0, 0], scale: [0.045, 0.34, 0.045] },
-    { geom: 'cylinder', color: WOOD, pos: [0, 0.46, 0.05], scale: [0.035, 0.66, 0.035], rot: [-0.3, 0, 0] },
-    { geom: 'cylinder', color: WOOD, pos: [0, -0.46, 0.05], scale: [0.035, 0.66, 0.035], rot: [0.3, 0, 0] },
-    { geom: 'cylinder', color: STRING, pos: [0, 0, 0.2], scale: [0.006, 1.55, 0.006] },
-  ]
+  // One continuous limb, sampled as short segments along a forward-bulging arc:
+  // the grip (t=0) sits forward at z=0, both tips (t=±1) pull back to z=-bulge.
+  // The string is a single straight chord at z=-bulge, so it meets both tips
+  // and there is no gap where the limbs join at the grip.
+  const span = 0.8, bulge = 0.24, N = 8
+  const pt = (t) => [0, span * t, -bulge * t * t]
+  const parts = []
+  for (let i = 0; i < N; i++) {
+    const a = pt(-1 + (2 * i) / N), b = pt(-1 + (2 * (i + 1)) / N)
+    const dy = b[1] - a[1], dz = b[2] - a[2]
+    parts.push({
+      geom: 'cylinder', color: WOOD,
+      pos: [0, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
+      scale: [0.038, Math.hypot(dy, dz) + 0.01, 0.038],
+      rot: [Math.atan2(dz, dy), 0, 0],
+    })
+  }
+  parts.push({ geom: 'cylinder', color: STRING, pos: [0, 0, -bulge], scale: [0.007, span * 2, 0.007] })
+  parts.push({ geom: 'cylinder', color: LEATHER, pos: [0, 0, 0], scale: [0.05, 0.26, 0.05] })
+  return parts
 }
 
 function shield(a) {
@@ -260,32 +278,40 @@ export function miniSpec(appearance) {
   }
   // A weapon slung diagonally across the back; `side` flips the lean.
   const backRig = (id, side = 1) => mount(id, [0.06 * side, gy(0.5), -0.46], [-0.12, 0.22 * side, 0.5 * side])
-  // A weapon sheathed on a hip, blade angled down and behind.
-  const hipRig = (id, side = -1) => mount(id, [0.5 * TW * side, gy(-0.3), -0.02], [3.5, -0.15 * side, -0.1 * side])
+  // Presenting a one-handed weapon forward: the length axis tips down and out
+  // in front of the figure (spiked head / blade leading), like a raised warhammer.
+  const PRESENT = [2.15, 0, 0]
 
   const LOADOUTS = {
     Barbarian: () => { backRig('wpn'); put('wpn', battleaxe(trim)) },
-    Bard:      () => { mount('wpn', [0, gy(0.45), -0.46], [-0.1, 0, 0.42]); put('wpn', lute(trim)) },
+    // Lute rolled 180° so its strings/soundhole face away from the back.
+    Bard:      () => { mount('wpn', [0, gy(0.45), -0.46], [-0.1, Math.PI, 0.42]); put('wpn', lute(trim)) },
     Cleric:    () => {
-      mount('wpn', HAND_R, [0, 0, -0.06]); put('wpn', mace(trim))
-      mount('shield', [-0.04, gy(0.34), -0.46], [-0.08, 0, 0.14]); put('shield', shield(trim))
+      mount('wpn', HAND_R, PRESENT); put('wpn', mace(trim))
+      // Shield rolled 180° so its boss faces out behind the figure.
+      mount('shield', [-0.04, gy(0.34), -0.46], [-0.08, Math.PI, 0.14]); put('shield', shield(trim))
     },
     Druid:     () => { mount('wpn', [0.66 * TW, gy(-0.4), 0.12], [0, 0, -0.05]); put('wpn', quarterstaff(trim)) },
-    Fighter:   () => { hipRig('wpn'); put('wpn', sword(trim)) },
+    // Longsword sheathed on the hip, twisted so the guard/pommel read front-to-back.
+    Fighter:   () => {
+      mount('wpn', [-0.5 * TW, gy(-0.3), -0.02], [3.5, 0.15, 0.1]); put('wpn', sword(trim, { roll: Math.PI / 2 }))
+    },
     Monk:      () => { put(null, [...glove(0.63 * TW, hy), ...glove(-0.63 * TW, hy)]) },
-    Paladin:   () => { backRig('wpn'); put('wpn', greatsword(trim)) },
+    // Greatsword across the back, tip pointing down toward the boots.
+    Paladin:   () => { mount('wpn', [0.03, gy(0.62), -0.46], [-0.12, 0.18, Math.PI - 0.28]); put('wpn', greatsword(trim)) },
     Ranger:    () => {
       mount('wpn', HAND_L, [0, 0, 0.04]); put('wpn', bow())
       mount('quiver', [-0.26, gy(0.5), -0.42], [-0.12, 0, -0.34]); put('quiver', quiver())
     },
     Rogue:     () => {
-      mount('wpnR', HAND_R, [0, 0, -0.05]); put('wpnR', dagger(trim))
-      mount('wpnL', HAND_L, [0, 0, 0.05]); put('wpnL', dagger(trim))
+      mount('wpnR', HAND_R, PRESENT); put('wpnR', dagger(trim))
+      mount('wpnL', HAND_L, PRESENT); put('wpnL', dagger(trim))
     },
-    Sorcerer:  () => { mount('wpn', HAND_R, [0, 0, -0.05]); put('wpn', dagger(trim)) },
-    Warlock:   () => { hipRig('wpn'); put('wpn', scimitar(trim)) },
+    Sorcerer:  () => { mount('wpn', HAND_R, PRESENT); put('wpn', dagger(trim)) },
+    // Scimitar presented forward in hand (like the Cleric's mace), not sheathed.
+    Warlock:   () => { mount('wpn', HAND_R, PRESENT); put('wpn', scimitar(trim)) },
     Wizard:    () => {
-      mount('wpn', HAND_R, [0, 0, -0.05]); put('wpn', dagger(trim))
+      mount('wpn', HAND_R, PRESENT); put('wpn', dagger(trim))
       mount('book', [-0.66 * TW, gy(-0.28), 0.24], [0.25, 0.3, 0.1]); put('book', book(trim))
     },
   }
