@@ -14,7 +14,21 @@ const GEOM = {
 
 export function buildMini(appearance) {
   const group = new THREE.Group()
-  for (const p of miniSpec(appearance).parts) {
+  const { parts, rigs = {} } = miniSpec(appearance)
+
+  // A rig is a mount group (position + rotation); parts tagged with its id are
+  // authored in the rig's local frame so three composes the transforms. This
+  // lets weapons be sheathed on a hip or slung across the back at any angle.
+  const rigGroups = {}
+  for (const [id, t] of Object.entries(rigs)) {
+    const g = new THREE.Group()
+    g.position.set(...(t.pos ?? [0, 0, 0]))
+    if (t.rot) g.rotation.set(...t.rot)
+    group.add(g)
+    rigGroups[id] = g
+  }
+
+  for (const p of parts) {
     const mat = new THREE.MeshStandardMaterial({
       color: p.color,
       flatShading: p.flat !== false,
@@ -27,7 +41,7 @@ export function buildMini(appearance) {
     if (p.rot) mesh.rotation.set(...p.rot)
     mesh.castShadow = true
     mesh.receiveShadow = true
-    group.add(mesh)
+    ;(p.rig ? rigGroups[p.rig] : group).add(mesh)
   }
   return group
 }

@@ -48,4 +48,37 @@ describe('miniSpec', () => {
       .parts.filter(p => p.part === 'head').map(p => p.pos[1]))
     expect(crown('Halfling')).toBeLessThan(crown('Dragonborn'))
   })
+
+  describe('class loadouts', () => {
+    const weapons = (cls) => miniSpec({ ...base, className: cls, weapon_prop: 'none' })
+      .parts.filter(p => p.part === 'weapon')
+
+    it('gives every weapon part a rig to mount it on', () => {
+      for (const cls of ['Fighter', 'Barbarian', 'Ranger', 'Cleric']) {
+        expect(weapons(cls).every(p => typeof p.rig === 'string')).toBe(true)
+      }
+    })
+    it('mounts the Cleric shield behind the figure (negative z)', () => {
+      const { rigs } = miniSpec({ ...base, className: 'Cleric', weapon_prop: 'none' })
+      expect(rigs.shield.pos[2]).toBeLessThan(0)
+    })
+    it('gives the Rogue a dagger rig in each hand on opposite sides', () => {
+      const { rigs } = miniSpec({ ...base, className: 'Rogue', weapon_prop: 'none' })
+      expect(Math.sign(rigs.wpnR.pos[0])).toBe(-Math.sign(rigs.wpnL.pos[0]))
+    })
+    it('equips the Monk with gloves and no bladed weapon', () => {
+      const parts = miniSpec({ ...base, className: 'Monk', weapon_prop: 'none' }).parts
+      expect(parts.some(p => p.part === 'glove')).toBe(true)
+      expect(parts.some(p => p.part === 'weapon')).toBe(false)
+    })
+    it('gives the Wizard both a book and a weapon rig', () => {
+      const { rigs } = miniSpec({ ...base, className: 'Wizard', weapon_prop: 'none' })
+      expect(rigs.book).toBeDefined()
+      expect(rigs.wpn).toBeDefined()
+    })
+    it('falls back to a hand-held weapon from weapon_prop when no class is set', () => {
+      const parts = miniSpec({ ...base, weapon_prop: 'axe' }).parts
+      expect(parts.some(p => p.part === 'weapon')).toBe(true)
+    })
+  })
 })

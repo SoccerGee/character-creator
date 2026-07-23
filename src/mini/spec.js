@@ -16,6 +16,10 @@ const RACES = {
 
 const GROUND = -1.8
 
+// Shared weapon/gear material tones.
+const WOOD = '#5a4326', STEEL = '#c3c7cc', DARKSTEEL = '#8b929b'
+const LEATHER = '#4a3520', LINEN = '#d8cfb8', STRING = '#e6dcc0', PAGE = '#e9e1c8'
+
 // Nudge a hex color lighter (t>0) or darker (t<0) for cheap boot/shadow tones.
 function shade(hex, t) {
   const n = parseInt(hex.replace('#', ''), 16)
@@ -24,33 +28,154 @@ function shade(hex, t) {
     .map(c => c.toString(16).padStart(2, '0')).join('')
 }
 
-// Weapon prop -> parts, built around a haft held at the figure's right hand.
-function weaponParts(kind, hx, hy, accent) {
-  const wood = '#5a4326', steel = '#c3c7cc'
-  const p = []
-  if (kind === 'bow') {
-    p.push({ part: 'weapon', geom: 'torus', color: wood, pos: [hx + 0.08, hy + 0.35, 0], scale: [0.72, 0.72, 0.1] })
-    return p
-  }
-  const len = kind === 'staff' ? 2.2 : kind === 'dagger' ? 0.7 : kind === 'sword' ? 1.7 : 1.5
-  p.push({ part: 'weapon', geom: 'cylinder', color: wood, pos: [hx + 0.05, hy + len / 2 - 0.5, 0.16], scale: [0.06, len, 0.06] })
-  const top = hy + len - 0.5
-  if (kind === 'sword' || kind === 'dagger') {
-    p.push({ part: 'weapon', geom: 'box', color: accent, pos: [hx + 0.05, hy - 0.42, 0.1], scale: [0.34, 0.08, 0.14] }) // guard
-  } else if (kind === 'axe') {
-    p.push({ part: 'weapon', geom: 'box', color: steel, pos: [hx + 0.25, top - 0.15, 0.1], scale: [0.42, 0.5, 0.06], metal: true })
-  } else if (kind === 'mace') {
-    p.push({ part: 'weapon', geom: 'box', color: steel, pos: [hx + 0.05, top, 0.16], scale: [0.26, 0.26, 0.26], metal: true })
-  } else if (kind === 'staff') {
-    p.push({ part: 'weapon', geom: 'sphere', color: accent, pos: [hx + 0.05, top - 0.05, 0.1], scale: [0.18, 0.18, 0.18] })
-  }
-  return p
+// ---------------------------------------------------------------------------
+// Weapon builders. Each returns a list of parts in a LOCAL frame where +Y is
+// the weapon's length axis and +Z is its facing. They are mounted onto the
+// figure via a rig (position + rotation) so the same blade can sit in a hand,
+// on a hip, or slung across the back. `a` is the class accent colour.
+// ---------------------------------------------------------------------------
+function sword(a, { len = 1.1, guard = 0.32, grip = 0.24 } = {}) {
+  return [
+    { geom: 'box', color: STEEL, pos: [0, len / 2 + 0.06, 0], scale: [0.09, len, 0.028], metal: true },
+    { geom: 'cone', color: STEEL, pos: [0, len + 0.14, 0], scale: [0.09, 0.2, 0.028], metal: true },
+    { geom: 'box', color: a, pos: [0, 0.02, 0], scale: [guard, 0.07, 0.1], metal: true },
+    { geom: 'cylinder', color: LEATHER, pos: [0, -grip / 2, 0], scale: [0.05, grip, 0.05] },
+    { geom: 'sphere', color: a, pos: [0, -grip - 0.04, 0], scale: [0.07, 0.07, 0.07], metal: true },
+  ]
 }
 
-// Pure mapping: appearance -> a flat list of primitive part specs (geom +
-// transform + material hints). No three.js here, so it stays trivially
-// unit-testable and deterministically drives the renderer. Coordinates: +y up,
-// the figure faces +z, feet rest on the plinth at y=-1.8.
+function scimitar(a) {
+  // Faked curve: three blade segments each canted a little more outward.
+  const seg = (y, x, r) => ({ geom: 'box', color: STEEL, pos: [x, y, 0], scale: [0.09, 0.34, 0.03], rot: [0, 0, r], metal: true })
+  return [
+    seg(0.28, 0.0, 0.12), seg(0.58, 0.09, 0.32), seg(0.84, 0.26, 0.55),
+    { geom: 'cone', color: STEEL, pos: [0.42, 1.02, 0], scale: [0.08, 0.22, 0.03], rot: [0, 0, 0.9], metal: true },
+    { geom: 'box', color: a, pos: [0, 0.03, 0], scale: [0.3, 0.07, 0.1], metal: true },
+    { geom: 'cylinder', color: LEATHER, pos: [0, -0.13, 0], scale: [0.05, 0.22, 0.05] },
+    { geom: 'sphere', color: a, pos: [0, -0.26, 0], scale: [0.07, 0.07, 0.07], metal: true },
+  ]
+}
+
+function dagger(a) {
+  return [
+    { geom: 'box', color: STEEL, pos: [0, 0.26, 0], scale: [0.06, 0.42, 0.02], metal: true },
+    { geom: 'cone', color: STEEL, pos: [0, 0.52, 0], scale: [0.06, 0.12, 0.02], metal: true },
+    { geom: 'box', color: a, pos: [0, 0.03, 0], scale: [0.19, 0.05, 0.07], metal: true },
+    { geom: 'cylinder', color: LEATHER, pos: [0, -0.11, 0], scale: [0.045, 0.2, 0.045] },
+    { geom: 'sphere', color: a, pos: [0, -0.23, 0], scale: [0.055, 0.055, 0.055], metal: true },
+  ]
+}
+
+function battleaxe(a) {
+  const bit = (s) => [
+    { geom: 'box', color: DARKSTEEL, pos: [s * 0.22, 0.62, 0], scale: [0.3, 0.5, 0.05], metal: true },
+    { geom: 'cone', color: STEEL, pos: [s * 0.42, 0.62, 0], scale: [0.14, 0.5, 0.05], rot: [0, 0, s * -Math.PI / 2], metal: true },
+  ]
+  return [
+    { geom: 'cylinder', color: WOOD, pos: [0, 0, 0], scale: [0.055, 1.9, 0.055] },
+    { geom: 'cone', color: STEEL, pos: [0, 1.02, 0], scale: [0.06, 0.2, 0.06], metal: true },
+    ...bit(1), ...bit(-1),
+    { geom: 'box', color: a, pos: [0, 0.62, 0], scale: [0.12, 0.16, 0.12], metal: true },
+  ]
+}
+
+function greatsword(a) {
+  return [
+    { geom: 'box', color: STEEL, pos: [0, 1.05, 0], scale: [0.12, 1.9, 0.035], metal: true },
+    { geom: 'cone', color: STEEL, pos: [0, 2.05, 0], scale: [0.12, 0.28, 0.035], metal: true },
+    { geom: 'box', color: a, pos: [0, 0.04, 0], scale: [0.46, 0.09, 0.12], metal: true },
+    { geom: 'cylinder', color: LEATHER, pos: [0, -0.24, 0], scale: [0.055, 0.44, 0.055] },
+    { geom: 'sphere', color: a, pos: [0, -0.5, 0], scale: [0.09, 0.09, 0.09], metal: true },
+  ]
+}
+
+function mace(a) {
+  const flangeX = (s) => ({ geom: 'box', color: DARKSTEEL, pos: [s * 0.14, 0.56, 0], scale: [0.13, 0.2, 0.05], metal: true })
+  const flangeZ = (s) => ({ geom: 'box', color: DARKSTEEL, pos: [0, 0.56, s * 0.14], scale: [0.05, 0.2, 0.13], metal: true })
+  return [
+    { geom: 'cylinder', color: LEATHER, pos: [0, 0.05, 0], scale: [0.05, 0.85, 0.05] },
+    { geom: 'sphere', color: STEEL, pos: [0, 0.56, 0], scale: [0.15, 0.15, 0.15], metal: true },
+    flangeX(1), flangeX(-1), flangeZ(1), flangeZ(-1),
+    { geom: 'sphere', color: a, pos: [0, -0.36, 0], scale: [0.06, 0.06, 0.06] },
+  ]
+}
+
+function quarterstaff(a) {
+  return [
+    { geom: 'cylinder', color: WOOD, pos: [0, 0.9, 0], scale: [0.05, 3.5, 0.05] },
+    { geom: 'sphere', color: a, pos: [0, 2.62, 0], scale: [0.09, 0.11, 0.09] },
+    { geom: 'cylinder', color: LEATHER, pos: [0, 0.55, 0], scale: [0.058, 0.28, 0.058] },
+  ]
+}
+
+function lute(a) {
+  const strings = []
+  for (let i = -1; i <= 1; i++) strings.push(
+    { geom: 'box', color: STRING, pos: [i * 0.03, 0.15, 0.14], scale: [0.008, 1.0, 0.008] })
+  return [
+    { geom: 'sphere', color: WOOD, pos: [0, -0.45, 0], scale: [0.4, 0.5, 0.19] },
+    { geom: 'cylinder', color: shade(WOOD, -0.4), pos: [0, -0.45, 0.18], scale: [0.1, 0.02, 0.1], rot: [Math.PI / 2, 0, 0] },
+    { geom: 'box', color: shade(WOOD, 0.15), pos: [0, 0.42, 0.02], scale: [0.08, 0.95, 0.06] },
+    { geom: 'box', color: WOOD, pos: [0, 0.94, 0.02], scale: [0.13, 0.18, 0.08] },
+    { geom: 'box', color: a, pos: [0, -0.45, 0.19], scale: [0.16, 0.05, 0.02] },
+    ...strings,
+  ]
+}
+
+function bow() {
+  return [
+    { geom: 'cylinder', color: LEATHER, pos: [0, 0, 0], scale: [0.045, 0.34, 0.045] },
+    { geom: 'cylinder', color: WOOD, pos: [0, 0.46, 0.05], scale: [0.035, 0.66, 0.035], rot: [-0.3, 0, 0] },
+    { geom: 'cylinder', color: WOOD, pos: [0, -0.46, 0.05], scale: [0.035, 0.66, 0.035], rot: [0.3, 0, 0] },
+    { geom: 'cylinder', color: STRING, pos: [0, 0, 0.2], scale: [0.006, 1.55, 0.006] },
+  ]
+}
+
+function shield(a) {
+  return [
+    { geom: 'cylinder', color: shade(WOOD, -0.1), pos: [0, 0, 0], scale: [0.5, 0.06, 0.58], rot: [Math.PI / 2, 0, 0] },
+    { geom: 'torus', color: a, pos: [0, 0, 0.02], scale: [0.5, 0.58, 0.06], metal: true },
+    { geom: 'sphere', color: STEEL, pos: [0, 0, 0.09], scale: [0.11, 0.11, 0.07], metal: true },
+  ]
+}
+
+function quiver() {
+  const arrows = []
+  for (const [x, z] of [[0.03, 0.03], [-0.03, 0.02], [0.01, -0.03]]) {
+    arrows.push({ geom: 'cylinder', color: WOOD, pos: [x, 0.35, z], scale: [0.012, 0.55, 0.012] })
+    arrows.push({ geom: 'cone', color: STEEL, pos: [x, 0.64, z], scale: [0.03, 0.1, 0.03], metal: true })
+    arrows.push({ geom: 'box', color: '#9a3030', pos: [x, 0.5, z], scale: [0.06, 0.12, 0.01] })
+  }
+  return [
+    { geom: 'cylinder', color: LEATHER, pos: [0, 0, 0], scale: [0.12, 0.62, 0.12] },
+    { geom: 'cylinder', color: shade(LEATHER, 0.2), pos: [0, 0.31, 0], scale: [0.13, 0.05, 0.13] },
+    ...arrows,
+  ]
+}
+
+function book(a) {
+  return [
+    { geom: 'box', color: a, pos: [0, 0, 0], scale: [0.34, 0.42, 0.09] },
+    { geom: 'box', color: PAGE, pos: [0, 0, 0.03], scale: [0.3, 0.38, 0.06] },
+    { geom: 'box', color: shade(a, 0.3), pos: [0, 0, 0.06], scale: [0.04, 0.42, 0.02], metal: true },
+  ]
+}
+
+// Boxing wraps: bulk up a hand with a linen mitt and a couple of darker bands.
+function glove(x, hy) {
+  return [
+    { part: 'glove', geom: 'box', color: LINEN, pos: [x, hy, 0.06], scale: [0.2, 0.2, 0.24] },
+    { part: 'glove', geom: 'box', color: shade(LINEN, -0.25), pos: [x, hy + 0.02, 0.06], scale: [0.21, 0.05, 0.25] },
+    { part: 'glove', geom: 'box', color: shade(LINEN, -0.25), pos: [x, hy - 0.06, 0.06], scale: [0.21, 0.05, 0.25] },
+  ]
+}
+
+// ---------------------------------------------------------------------------
+// Pure mapping: appearance -> { parts, rigs }. Parts are individual meshes;
+// rigs are named mount frames (position + rotation) that a part can reference
+// via `rig`. No three.js here, so it stays trivially unit-testable. Coordinates:
+// +y up, the figure faces +z, feet rest on the plinth at y=-1.8.
+// ---------------------------------------------------------------------------
 export function miniSpec(appearance) {
   const race = RACES[appearance.race] ?? RACES['Human']
   const buildW = BUILD_WIDTH[appearance.build] ?? 1.0
@@ -68,6 +193,7 @@ export function miniSpec(appearance) {
   const sy = (s) => s * H            // scale a vertical extent
 
   const parts = []
+  const rigs = {}
   const add = (part, geom, color, pos, scale, opts = {}) =>
     parts.push({ part, geom, color, pos: [pos[0], pos[1], pos[2]], scale, ...opts })
   // Emit a left/right mirrored pair across x, flipping any z-rotation to match.
@@ -125,10 +251,55 @@ export function miniSpec(appearance) {
     add('beard', 'cone', hair, [0, headY - 0.28, 0.2 * hs], [0.34 * hs, 0.5, 0.24 * hs], { rot: [Math.PI, 0, 0] })
   }
 
-  // --- Weapon in the right hand ---
-  if (appearance.weapon_prop && appearance.weapon_prop !== 'none') {
-    for (const wp of weaponParts(appearance.weapon_prop, 0.64 * TW, hy, accent)) parts.push(wp)
+  // --- Mount frames the loadouts hang gear from (track race height/girth) ---
+  const HAND_R = [0.63 * TW, hy, 0.08]
+  const HAND_L = [-0.63 * TW, hy, 0.08]
+  const mount = (id, pos, rot) => { rigs[id] = { pos, rot } }
+  const put = (id, localParts) => {
+    for (const lp of localParts) parts.push({ part: lp.part ?? 'weapon', ...lp, rig: id })
+  }
+  // A weapon slung diagonally across the back; `side` flips the lean.
+  const backRig = (id, side = 1) => mount(id, [0.06 * side, gy(0.5), -0.46], [-0.12, 0.22 * side, 0.5 * side])
+  // A weapon sheathed on a hip, blade angled down and behind.
+  const hipRig = (id, side = -1) => mount(id, [0.5 * TW * side, gy(-0.3), -0.02], [3.5, -0.15 * side, -0.1 * side])
+
+  const LOADOUTS = {
+    Barbarian: () => { backRig('wpn'); put('wpn', battleaxe(trim)) },
+    Bard:      () => { mount('wpn', [0, gy(0.45), -0.46], [-0.1, 0, 0.42]); put('wpn', lute(trim)) },
+    Cleric:    () => {
+      mount('wpn', HAND_R, [0, 0, -0.06]); put('wpn', mace(trim))
+      mount('shield', [-0.04, gy(0.34), -0.46], [-0.08, 0, 0.14]); put('shield', shield(trim))
+    },
+    Druid:     () => { mount('wpn', [0.66 * TW, gy(-0.4), 0.12], [0, 0, -0.05]); put('wpn', quarterstaff(trim)) },
+    Fighter:   () => { hipRig('wpn'); put('wpn', sword(trim)) },
+    Monk:      () => { put(null, [...glove(0.63 * TW, hy), ...glove(-0.63 * TW, hy)]) },
+    Paladin:   () => { backRig('wpn'); put('wpn', greatsword(trim)) },
+    Ranger:    () => {
+      mount('wpn', HAND_L, [0, 0, 0.04]); put('wpn', bow())
+      mount('quiver', [-0.26, gy(0.5), -0.42], [-0.12, 0, -0.34]); put('quiver', quiver())
+    },
+    Rogue:     () => {
+      mount('wpnR', HAND_R, [0, 0, -0.05]); put('wpnR', dagger(trim))
+      mount('wpnL', HAND_L, [0, 0, 0.05]); put('wpnL', dagger(trim))
+    },
+    Sorcerer:  () => { mount('wpn', HAND_R, [0, 0, -0.05]); put('wpn', dagger(trim)) },
+    Warlock:   () => { hipRig('wpn'); put('wpn', scimitar(trim)) },
+    Wizard:    () => {
+      mount('wpn', HAND_R, [0, 0, -0.05]); put('wpn', dagger(trim))
+      mount('book', [-0.66 * TW, gy(-0.28), 0.24], [0.25, 0.3, 0.1]); put('book', book(trim))
+    },
   }
 
-  return { parts }
+  // Class loadout takes precedence; otherwise fall back to the simple single
+  // weapon_prop so the mini still renders before a class is chosen.
+  if (appearance.className && LOADOUTS[appearance.className]) {
+    LOADOUTS[appearance.className]()
+  } else if (appearance.weapon_prop && appearance.weapon_prop !== 'none') {
+    const FALLBACK = { sword, axe: battleaxe, mace, staff: quarterstaff, bow: () => bow(), dagger }
+    const make = FALLBACK[appearance.weapon_prop] ?? sword
+    mount('wpn', HAND_R, [0, 0, -0.05])
+    put('wpn', make(trim))
+  }
+
+  return { parts, rigs }
 }

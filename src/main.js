@@ -31,9 +31,25 @@ state.appearance = {
 }
 scene.setMini(state.appearance)
 
+const LOADOUT_TEXT = {
+  Barbarian: 'Battleaxe slung across the back',
+  Bard: 'Lute slung across the back',
+  Cleric: 'Mace in hand, shield on the back',
+  Druid: 'Quarterstaff, as tall as the wielder',
+  Fighter: 'Longsword sheathed at the hip',
+  Monk: 'Wrapped fists',
+  Paladin: 'Greatsword strapped to the back',
+  Ranger: 'Bow in hand, quiver on the back',
+  Rogue: 'A dagger in each hand',
+  Sorcerer: 'A single dagger in hand',
+  Warlock: 'Scimitar sheathed at the hip',
+  Wizard: 'Spellbook and dagger in hand',
+}
+
 function refreshMini() {
   if (state.race) state.appearance.race = state.race
   if (state.className) {
+    state.appearance.className = state.className
     state.appearance.class_accent = CLASSES[state.className].accent
     if (state.appearance.weapon_prop === 'none') {
       state.appearance.weapon_prop = CLASSES[state.className].defaultWeapon
@@ -141,9 +157,7 @@ function renderStep() {
       <label>Build
         <select id="f-build">${['slim', 'average', 'broad'].map(b =>
           `<option ${ap.build === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
-      <label>Weapon
-        <select id="f-weapon">${['sword', 'axe', 'mace', 'staff', 'bow', 'dagger', 'none'].map(w =>
-          `<option ${ap.weapon_prop === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label>
+      <p class="hint">Starting gear: ${LOADOUT_TEXT[state.className] ?? '—'}</p>
       <label>Skin <input type="color" id="f-skin" value="${ap.palette.skin}"></label>
       <label>Hair <input type="color" id="f-hair" value="${ap.palette.hair}"></label>
       <label>Cloth <input type="color" id="f-cloth" value="${ap.palette.cloth}"></label>
@@ -153,7 +167,6 @@ function renderStep() {
           `<option ${ap.pose === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`
     const bind = (id, fn) => p.querySelector(id).oninput = e => { fn(e.target.value); scene.setMini(state.appearance) }
     bind('#f-build', v => ap.build = v)
-    bind('#f-weapon', v => ap.weapon_prop = v)
     bind('#f-skin', v => ap.palette.skin = v)
     bind('#f-hair', v => ap.palette.hair = v)
     bind('#f-cloth', v => ap.palette.cloth = v)
