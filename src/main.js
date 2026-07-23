@@ -2,6 +2,14 @@ import { STEPS, createWizardState, buildCertificateFromState } from './wizard.js
 import { createScene } from './mini/scene.js'
 import { composeToken } from './mini/token.js'
 import { RACES, CLASSES, STANDARD_ARRAY } from './data/srd.js'
+import { pointBuyRemaining } from './abilities.js'
+import { ABILITIES, assignArrayValue, pointBuyStep, pointBuyCanIncrease, pointBuyCanDecrease } from './ability-assign.js'
+
+function initAbilities(method) {
+  if (method === 'point_buy') return { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 }
+  const [a, b, c, d, e, f] = STANDARD_ARRAY
+  return { str: a, dex: b, con: c, int: d, wis: e, cha: f }
+}
 
 const app = document.getElementById('app')
 app.innerHTML = `
@@ -58,14 +66,49 @@ function renderStep() {
       state.className = b.dataset.class; refreshMini(); renderStep()
     })
   } else if (step === 'abilities') {
-    if (!state.baseAbilities) {
-      const [a, b, c, d, e, f] = STANDARD_ARRAY
-      state.baseAbilities = { str: a, dex: b, con: c, int: d, wis: e, cha: f }
-      state.abilityMethod = 'standard_array'
+    if (!state.abilityMethod) state.abilityMethod = 'standard_array'
+    if (!state.baseAbilities) state.baseAbilities = initAbilities(state.abilityMethod)
+    const method = state.abilityMethod
+    const methods = `
+      <div class="methods">
+        <button data-method="standard_array" class="${method === 'standard_array' ? 'on' : ''}">Standard Array</button>
+        <button data-method="point_buy" class="${method === 'point_buy' ? 'on' : ''}">Point-Buy</button>
+      </div>`
+    let body
+    if (method === 'standard_array') {
+      body = ABILITIES.map(a => {
+        const opts = STANDARD_ARRAY.map(v =>
+          `<option value="${v}" ${state.baseAbilities[a] === v ? 'selected' : ''}>${v}</option>`).join('')
+        return `<label class="ab">${a.toUpperCase()} <select data-ab="${a}">${opts}</select></label>`
+      }).join('') + `<p class="hint">Assign the array; picking a value swaps it with whichever ability holds it.</p>`
+    } else {
+      body = ABILITIES.map(a => `<label class="ab">${a.toUpperCase()}
+          <button data-dec="${a}" ${pointBuyCanDecrease(state.baseAbilities, a) ? '' : 'disabled'}>−</button>
+          <span class="score">${state.baseAbilities[a]}</span>
+          <button data-inc="${a}" ${pointBuyCanIncrease(state.baseAbilities, a) ? '' : 'disabled'}>+</button></label>`).join('') +
+        `<p class="hint">Points remaining: <b>${pointBuyRemaining(state.baseAbilities)}</b> / 27 · each score 8–15</p>`
     }
-    p.innerHTML = `<h2>Abilities (standard array)</h2>` +
-      Object.entries(state.baseAbilities).map(([k, v]) => `<label>${k.toUpperCase()} ${v}</label>`).join('') +
-      `<p class="hint">Standard array assigned STR→CHA. (Point-buy / roll: later slice.)</p>`
+    p.innerHTML = `<h2>Abilities</h2>${methods}${body}`
+    p.querySelectorAll('[data-method]').forEach(b => b.onclick = () => {
+      state.abilityMethod = b.dataset.method
+      state.baseAbilities = initAbilities(state.abilityMethod)
+      renderStep()
+    })
+    if (method === 'standard_array') {
+      p.querySelectorAll('[data-ab]').forEach(sel => sel.onchange = () => {
+        state.baseAbilities = assignArrayValue(state.baseAbilities, sel.dataset.ab, Number(sel.value))
+        renderStep()
+      })
+    } else {
+      p.querySelectorAll('[data-inc]').forEach(b => b.onclick = () => {
+        state.baseAbilities = pointBuyStep(state.baseAbilities, b.dataset.inc, 1)
+        renderStep()
+      })
+      p.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => {
+        state.baseAbilities = pointBuyStep(state.baseAbilities, b.dataset.dec, -1)
+        renderStep()
+      })
+    }
   } else if (step === 'identity') {
     const sp = state.seedPack ?? {}
     p.innerHTML = `<h2>Identity</h2>
