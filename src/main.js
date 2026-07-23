@@ -177,7 +177,7 @@ function renderStep() {
 
 function renderNav() {
   let nav = document.getElementById('nav')
-  if (!nav) { nav = document.createElement('div'); nav.id = 'nav'; panel().after(nav) }
+  if (!nav) { nav = document.createElement('div'); nav.id = 'nav'; panel().appendChild(nav) }
   nav.innerHTML = `<button id="back">Back</button><button id="next">Next</button>`
   nav.querySelector('#back').onclick = () => { state.back(); renderStep() }
   nav.querySelector('#next').onclick = () => { state.next(); renderStep() }

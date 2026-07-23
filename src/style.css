@@ -11,7 +11,7 @@ body { margin: 0; font-family: system-ui, sans-serif; background: #14100c; color
 #panel button.on { background: #6b5a34; }
 #panel input, #panel textarea, #panel select { background: #1c1610; color: #e8d6a0; border: 1px solid #4a3f26; border-radius: 4px; padding: 6px; }
 #panel .hint { color: #8a7a52; font-size: 12px; }
-#nav { padding: 10px 16px; display: flex; gap: 8px; }
+#nav { padding: 10px 0 0; display: flex; gap: 8px; align-items: center; margin-top: auto; }
 #token { border-radius: 50%; }
 #panel .methods { display: flex; gap: 6px; margin-bottom: 6px; }
 #panel .ab { display: flex; align-items: center; gap: 8px; }
