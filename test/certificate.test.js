@@ -19,6 +19,15 @@ describe('certificate assembly', () => {
     expect(cert.sheet.speed).toBe(30)
     expect(validateCertificate(cert).valid).toBe(true)
   })
+  it('accepts an appearance carrying its render-time race and class', () => {
+    // The live mini stores race/className on appearance to drive the figure;
+    // the certificate must still validate with those present.
+    const cert = assembleCertificate({
+      ...input,
+      appearance: { ...golden.appearance, race: 'Half-Orc', className: 'Barbarian' },
+    })
+    expect(validateCertificate(cert).valid).toBe(true)
+  })
   it('flags an invalid certificate', () => {
     const cert = assembleCertificate(input)
     delete cert.appearance.seed
