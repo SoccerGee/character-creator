@@ -5,7 +5,7 @@ body { margin: 0; font-family: system-ui, sans-serif; background: #14100c; color
 #stepper .on { color: #f0dca0; font-weight: 700; }
 #layout { display: flex; gap: 12px; height: calc(100vh - 44px); }
 #panel { flex: 1; padding: 16px; overflow: auto; display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
-#stage { flex: 1.4; position: relative; }
+#stage { flex: 1.4; position: relative; background: radial-gradient(120% 90% at 50% 32%, #4a3f30 0%, #2a2016 42%, #14100c 100%); }
 #viewport { width: 100%; height: 100%; }
 #panel button, #nav button { background: #2a2016; color: #e8d6a0; border: 1px solid #6b5a34; border-radius: 6px; padding: 8px 12px; margin: 2px; cursor: pointer; }
 #panel button.on { background: #6b5a34; }

@@ -1,27 +1,32 @@
 import * as THREE from 'three'
 import { miniSpec } from './spec.js'
 
+// Unit primitives (the spec supplies the per-part scale). Segment counts are
+// kept low so flat shading reads as deliberate low-poly facets.
 const GEOM = {
-  sphere: () => new THREE.SphereGeometry(1, 24, 16),
+  sphere: () => new THREE.SphereGeometry(1, 20, 14),
   box: () => new THREE.BoxGeometry(1, 1, 1),
-  cylinder: () => new THREE.CylinderGeometry(1, 1, 1, 16),
-}
-
-// Vertical stack offsets per part so primitives assemble into a figure.
-const OFFSET = {
-  head: [0, 1.45, 0], body: [0, 0.6, 0], legs: [0, -0.4, 0],
-  accent: [0, 0.75, 0], weapon: [0.75, 0.6, 0],
+  cylinder: () => new THREE.CylinderGeometry(1, 1, 1, 14),
+  cone: () => new THREE.ConeGeometry(1, 1, 12),
+  capsule: () => new THREE.CapsuleGeometry(0.5, 1, 4, 10), // ~1 wide x 2 tall at unit scale
+  torus: () => new THREE.TorusGeometry(1, 0.16, 8, 20),
 }
 
 export function buildMini(appearance) {
   const group = new THREE.Group()
   for (const p of miniSpec(appearance).parts) {
-    const mesh = new THREE.Mesh(
-      GEOM[p.geom](),
-      new THREE.MeshStandardMaterial({ color: p.color, flatShading: true }),
-    )
+    const mat = new THREE.MeshStandardMaterial({
+      color: p.color,
+      flatShading: p.flat !== false,
+      roughness: p.metal ? 0.35 : 0.72,
+      metalness: p.metal ? 0.8 : 0.05,
+    })
+    const mesh = new THREE.Mesh(GEOM[p.geom](), mat)
     mesh.scale.set(...p.scale)
-    mesh.position.set(...(OFFSET[p.part] ?? [0, 0, 0]))
+    mesh.position.set(...(p.pos ?? [0, 0, 0]))
+    if (p.rot) mesh.rotation.set(...p.rot)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
     group.add(mesh)
   }
   return group
@@ -31,21 +36,57 @@ export function createScene(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true })
   renderer.setSize(container.clientWidth, container.clientHeight)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap
   container.appendChild(renderer.domElement)
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 100)
-  camera.position.set(0, 1.2, 6)
-  camera.lookAt(0, 0.8, 0)
+  const camera = new THREE.PerspectiveCamera(34, container.clientWidth / container.clientHeight, 0.1, 100)
+  camera.position.set(0, 0.7, 8.2)
+  camera.lookAt(0, 0.25, 0)
 
-  scene.add(new THREE.AmbientLight(0x554433, 1.2))
-  const key = new THREE.PointLight(0xffa860, 30, 40)
-  key.position.set(3, 5, 4)
+  // Three-point studio rig: warm key with soft shadows, cool fill, warm rim,
+  // plus a hemisphere bounce so shadowed sides never go fully black.
+  scene.add(new THREE.HemisphereLight(0x6b6070, 0x1a140e, 0.55))
+  scene.add(new THREE.AmbientLight(0x3a3028, 0.4))
+
+  const key = new THREE.DirectionalLight(0xffd9a8, 2.6)
+  key.position.set(4, 7, 5)
+  key.castShadow = true
+  key.shadow.mapSize.set(1024, 1024)
+  key.shadow.camera.near = 1
+  key.shadow.camera.far = 20
+  key.shadow.camera.left = -4
+  key.shadow.camera.right = 4
+  key.shadow.camera.top = 4
+  key.shadow.camera.bottom = -4
+  key.shadow.bias = -0.0015
   scene.add(key)
+
+  const fill = new THREE.DirectionalLight(0x8fb4ff, 0.7)
+  fill.position.set(-5, 2, 3)
+  scene.add(fill)
+
+  const rim = new THREE.DirectionalLight(0xffa860, 1.1)
+  rim.position.set(-2, 4, -6)
+  scene.add(rim)
+
+  // Shadow-catching floor under the plinth for a grounded contact shadow.
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(4, 48),
+    new THREE.ShadowMaterial({ opacity: 0.32 }),
+  )
+  floor.rotation.x = -Math.PI / 2
+  floor.position.y = -2.02
+  floor.receiveShadow = true
+  scene.add(floor)
 
   let mini = null
   function setMini(appearance) {
-    if (mini) scene.remove(mini)
+    if (mini) {
+      scene.remove(mini)
+      mini.traverse(o => { o.geometry?.dispose(); o.material?.dispose() })
+    }
     mini = buildMini(appearance)
     scene.add(mini)
   }

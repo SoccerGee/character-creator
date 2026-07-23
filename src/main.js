@@ -24,7 +24,7 @@ const scene = createScene(document.getElementById('viewport'))
 
 // A sensible default appearance so the mini renders from step 1.
 state.appearance = {
-  build: 'average', pose: 'idle', seed: 1,
+  race: 'Human', build: 'average', pose: 'idle', seed: 1,
   class_accent: '#7a7a7a',
   palette: { skin: '#c9a06a', hair: '#3a2a1a', cloth: '#3a3a4a', accent: '#caa14a' },
   weapon_prop: 'none',
@@ -32,6 +32,7 @@ state.appearance = {
 scene.setMini(state.appearance)
 
 function refreshMini() {
+  if (state.race) state.appearance.race = state.race
   if (state.className) {
     state.appearance.class_accent = CLASSES[state.className].accent
     if (state.appearance.weapon_prop === 'none') {
@@ -57,7 +58,7 @@ function renderStep() {
     p.innerHTML = `<h2>Race</h2>` + Object.keys(RACES).map(r =>
       `<button data-race="${r}" class="${state.race === r ? 'on' : ''}">${r}</button>`).join('')
     p.querySelectorAll('[data-race]').forEach(b => b.onclick = () => {
-      state.race = b.dataset.race; renderStep()
+      state.race = b.dataset.race; refreshMini(); renderStep()
     })
   } else if (step === 'class') {
     p.innerHTML = `<h2>Class</h2>` + Object.keys(CLASSES).map(c =>
